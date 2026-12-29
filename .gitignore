@@ -1,0 +1,17 @@
+.vscode/
+__pycache__/
+build/
+dist/
+*.spec
+*.py[cod]
+.venv/
+venv/
+.env
+output/
+
+# Real statements and reports must never be committed.
+*.xlsx
+*.xls
+*.csv
+# ...except the fictitious samples.
+!samples/*.xlsx

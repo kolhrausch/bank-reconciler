@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank Reconciler</title>
+<meta name="description" content="Classify bank statement transactions and build the financial actuals report.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f4ef; --surface:#ffffff; --surface-2:#faf9f5; --line:#e7e4d9; --line-strong:#d5d1c3;
+  --ink:#1c2420; --ink-2:#56605a; --ink-3:#8a928c;
+  --accent:#0e6b58; --accent-ink:#ffffff; --accent-soft:#e1f0eb; --accent-hover:#0a5646;
+  --credit:#17794a; --credit-soft:#e3f3ea; --debit:#b23a2e; --debit-soft:#f8e6e3;
+  --warn-soft:#fbf1d9; --warn:#8a6414;
+  --shadow:0 1px 2px rgba(28,36,32,.05),0 8px 24px -12px rgba(28,36,32,.12);
+  --radius:16px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121715; --surface:#1a211e; --surface-2:#161c19; --line:#2a332f; --line-strong:#38433e;
+    --ink:#e9eeea; --ink-2:#a2aca6; --ink-3:#74807a;
+    --accent:#3fb89b; --accent-ink:#06211a; --accent-soft:#17332b; --accent-hover:#5ccbb0;
+    --credit:#4cc58a; --credit-soft:#16301f; --debit:#ef7d70; --debit-soft:#3a1d1a;
+    --warn-soft:#3a2f14; --warn:#e5b95c;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;
+  background-image:radial-gradient(900px 400px at 85% -10%,var(--accent-soft),transparent 70%)}
+button,input,select,textarea{font:inherit;color:inherit}
+.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+
+/* topbar */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 0}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:38px;height:38px;border-radius:11px;background:var(--accent);display:grid;place-items:center;flex:none}
+.mark svg{width:22px;height:22px}
+.brand b{display:block;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.brand small{display:block;color:var(--ink-3);font-size:12px;margin-top:-2px}
+.top-actions{display:flex;align-items:center;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:600}
+.chip svg{width:13px;height:13px}
+.icon-btn{border:1px solid var(--line);background:var(--surface);border-radius:11px;width:38px;height:38px;display:grid;place-items:center;cursor:pointer;color:var(--ink-2)}
+.icon-btn:hover{border-color:var(--line-strong);color:var(--ink)}
+.icon-btn svg{width:18px;height:18px}
+
+/* stepper */
+.stepper{display:flex;gap:8px;margin:4px 0 28px;list-style:none;padding:0}
+.stepper li{flex:1;display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink-3);font-weight:600;font-size:13px}
+.stepper .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--surface-2);border:1px solid var(--line);flex:none}
+.stepper li.active{color:var(--ink);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.stepper li.active .n{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.stepper li.done{color:var(--ink-2)}
+.stepper li.done .n{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+
+h1{font-size:clamp(26px,4vw,36px);line-height:1.12;letter-spacing:-.025em;margin:0 0 8px;font-weight:800}
+.lead{color:var(--ink-2);margin:0 0 26px;max-width:620px;font-size:16px}
+h2{font-size:15px;margin:0;font-weight:700;letter-spacing:-.005em}
+
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.badge{width:26px;height:26px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+.stack{display:grid;gap:18px;align-content:start}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.stepper li span.t{display:none}}
+
+/* dropzone */
+.drop{display:block;border:1.5px dashed var(--line-strong);border-radius:14px;padding:30px 18px;text-align:center;cursor:pointer;background:var(--surface-2);transition:.15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop input{display:none}
+.drop .ic{width:44px;height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;margin:0 auto 10px}
+.drop .ic svg{width:22px;height:22px}
+.drop strong{display:block;font-size:15px}
+.drop span{color:var(--ink-3);font-size:13px}
+.file-ok{display:flex;align-items:center;gap:12px;text-align:left}
+.file-ok .ic{margin:0;flex:none}
+.file-ok .meta{min-width:0}
+.file-ok .meta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.link{background:none;border:0;color:var(--accent);font-weight:600;cursor:pointer;padding:0;font-size:13px}
+.link:hover{text-decoration:underline}
+
+/* banks */
+.banks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.bank{position:relative}
+.bank input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.bank label{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2);font-weight:700;font-size:14px;transition:.15s;pointer-events:none}
+.bank .mono-badge{width:36px;height:36px;border-radius:10px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;font-weight:800;color:var(--ink-2)}
+.bank input:checked + label{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 3px var(--accent-soft)}
+.bank input:checked + label .mono-badge{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.bank input:focus-visible + label{outline:2px solid var(--accent);outline-offset:2px}
+.auto{font-size:12px;color:var(--accent);font-weight:600;margin-top:10px;min-height:18px}
+
+select,input[type=text],input[type=search],textarea{width:100%;padding:11px 13px;border:1px solid var(--line-strong);background:var(--surface);border-radius:11px;outline:none}
+select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+label.f{display:block;font-size:12px;font-weight:700;color:var(--ink-2);margin-bottom:6px;letter-spacing:.02em;text-transform:uppercase}
+
+.cad-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cad-count{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.cad-count small{display:block;font-size:12px;color:var(--ink-3);font-weight:500;letter-spacing:0;margin-top:4px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:12px;border:1px solid var(--line-strong);background:var(--surface);font-weight:700;cursor:pointer;transition:.15s;font-size:14px}
+.btn:hover{border-color:var(--ink-3)}
+.btn svg{width:17px;height:17px}
+a.btn{text-decoration:none;color:var(--ink)}
+a.btn.primary{color:var(--accent-ink)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.sm{padding:8px 13px;font-size:13px;border-radius:10px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.btn.ghost:hover{background:var(--surface-2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.cta{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:20px;flex-wrap:wrap}
+.cta .hint{color:var(--ink-3);font-size:13px}
+
+.alert{display:none;margin-bottom:16px;padding:13px 16px;border-radius:12px;background:var(--debit-soft);color:var(--debit);font-weight:600;font-size:14px}
+.alert.show{display:block}
+
+/* wizard */
+.wiz{max-width:760px;margin:0 auto}
+.progress{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin:6px 0 20px}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .25s}
+.wiz-meta{display:flex;justify-content:space-between;color:var(--ink-3);font-size:13px;font-weight:600}
+.tx{border:1px solid var(--line);border-radius:14px;background:var(--surface-2);padding:18px;margin-bottom:18px}
+.tx .desc{font-family:"JetBrains Mono",monospace;font-size:15px;word-break:break-word;font-weight:500}
+.tx .row{display:flex;gap:18px;margin-top:12px;align-items:baseline;flex-wrap:wrap}
+.tx .val{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.val.c{color:var(--credit)} .val.d{color:var(--debit)}
+.tx .dt{color:var(--ink-3);font-size:13px;font-weight:600}
+.opts{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:10px;background:var(--surface)}
+.opt{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--line);font-size:14px}
+.opt:last-child{border-bottom:0}
+.opt:hover{background:var(--surface-2)}
+.opt.sel{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.opts .empty{padding:14px;color:var(--ink-3);font-size:14px}
+.note{margin-top:12px;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;background:var(--accent-soft);color:var(--accent)}
+.note.warn{background:var(--warn-soft);color:var(--warn)}
+.wiz-actions{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}
+
+/* result */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+@media(max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.tile small{display:block;color:var(--ink-3);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.tile b{display:block;font-size:22px;letter-spacing:-.02em;margin-top:6px;font-weight:800}
+.tile b.c{color:var(--credit)} .tile b.d{color:var(--debit)}
+.res-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.res-grid{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}
+@media(max-width:960px){.res-grid{grid-template-columns:1fr}}
+.bars{display:grid;gap:12px;margin-top:6px}
+.bar .l{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600}
+.bar .l span:last-child{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-2)}
+.bar .t{height:7px;border-radius:99px;background:var(--line);margin-top:5px;overflow:hidden}
+.bar .t i{display:block;height:100%;border-radius:99px}
+.filters{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.filters input{flex:1;min-width:160px}
+.filters select{width:auto;min-width:180px}
+.tbl-wrap{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{position:sticky;top:0;background:var(--surface-2);text-align:left;padding:10px 12px;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+td.desc{max-width:340px;word-break:break-word}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.pill.c{background:var(--credit-soft);color:var(--credit)} .pill.d{background:var(--debit-soft);color:var(--debit)}
+.muted{color:var(--ink-3);font-size:13px;margin-top:10px}
+
+/* dialog */
+dialog{border:1px solid var(--line);border-radius:18px;padding:0;background:var(--surface);color:var(--ink);width:min(640px,94vw);box-shadow:0 30px 80px -20px rgba(0,0,0,.4)}
+dialog::backdrop{background:rgba(18,23,21,.5);backdrop-filter:blur(2px)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
+.dlg-b{padding:20px 22px;display:grid;gap:16px;max-height:68vh;overflow:auto}
+.dlg-f{display:flex;justify-content:space-between;gap:8px;padding:16px 22px;border-top:1px solid var(--line)}
+.help{font-size:12px;color:var(--ink-3);margin-top:5px}
+textarea{min-height:84px;resize:vertical;font-family:"JetBrains Mono",monospace;font-size:13px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.checks label{display:inline-flex;gap:6px;align-items:center;padding:6px 11px;border:1px solid var(--line);border-radius:99px;font-size:13px;font-weight:600;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+footer{padding:40px 0 30px;color:var(--ink-3);font-size:12.5px;text-align:center}
+[hidden]{display:none!important}
+.grid>*,.res-grid>*,.stack>*{min-width:0}
+@media(max-width:560px){
+  .chip{display:none}
+  .tile b{font-size:17px;white-space:nowrap}
+  .tiles{gap:10px}
+  td.desc{min-width:150px;overflow-wrap:anywhere;word-break:normal}
+  .btn-row .btn{flex:1}
+  .card{padding:18px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+      </div>
+      <div><b>Bank Reconciler</b><small>Financial actuals</small></div>
+    </div>
+    <div class="top-actions">
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Runs on your computer</span>
+    </div>
+  </header>
+
+  <ol class="stepper" id="stepper">
+    <li data-s="setup"><i class="n">1</i><span class="t">Set up</span></li>
+    <li data-s="classify"><i class="n">2</i><span class="t">Classify</span></li>
+    <li data-s="result"><i class="n">3</i><span class="t">Result</span></li>
+  </ol>
+
+  <main>
+    <!-- SETUP -->
+    <section id="view-setup">
+      <h1>From bank statement to actuals,<br>in a few clicks.</h1>
+      <p class="lead">Upload the statement, pick the bank and the company. Each transaction is classified from the category lookup, and anything new you classify only once.</p>
+      <div class="alert" id="error" role="alert"></div>
+
+      <div class="grid">
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><span class="badge">1</span><h2>Bank statement</h2></div>
+            <label class="drop" id="drop">
+              <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.html,.htm">
+              <div id="dropEmpty">
+                <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></div>
+                <strong>Drop the statement here or click to choose</strong>
+                <span>.xlsx, .xls, .csv or .html</span>
+              </div>
+              <div id="dropOk" class="file-ok" hidden>
+                <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+                <div class="meta"><strong id="fileName"></strong><span id="fileInfo"></span></div>
+              </div>
+            </label>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><span class="badge">2</span><h2>Bank</h2></div>
+            <div class="banks" id="banks"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><span class="badge">3</span><h2>Company</h2></div>
+            <select id="company" aria-label="Company"></select>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card">
+            <div class="card-head"><h2>Category lookup</h2></div>
+            <div class="cad-row">
+              <div class="cad-count"><span id="lookupCount">–</span><small>known descriptions</small></div>
+              <a class="btn sm" href="/api/lookup" id="lnkLookup">Download</a>
+            </div>
+            <p class="muted" style="margin-top:14px">Read and updated directly at <span class="mono" id="lookupPath" style="word-break:break-all"></span>. Every new description you classify is added here for everyone.</p>
+          </div>
+          <div class="card" style="background:var(--surface-2);box-shadow:none">
+            <h2>How it works</h2>
+            <ol style="margin:10px 0 0;padding-left:18px;color:var(--ink-2);font-size:14px;display:grid;gap:6px">
+              <li>Each transaction is matched against the lookup.</li>
+              <li>Incoming PIX by CPF/CNPJ follows the rules in <b>config.py</b>.</li>
+              <li>Whatever is left is asked to you, one at a time.</li>
+              <li>The report comes out as a standardized Excel file.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="cta">
+        <span class="hint" id="ctaHint">Select a statement to continue.</span>
+        <button class="btn primary" id="btnProcess" disabled>Process statement
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </section>
+
+    <!-- CLASSIFY -->
+    <section id="view-classify" hidden>
+      <div class="wiz">
+        <div class="wiz-meta"><span id="wizLeft"></span><span id="wizRight"></span></div>
+        <div class="card">
+          <h2 style="margin-bottom:14px">New description found</h2>
+          <div class="tx">
+            <div class="desc" id="txDesc"></div>
+            <div class="row"><span class="val mono" id="txAmount"></span><span class="dt" id="txDate"></span></div>
+          </div>
+          <label class="f" for="search">Category</label>
+          <input type="search" id="search" placeholder="Type to filter…" autocomplete="off">
+          <div class="opts" id="opts" role="listbox"></div>
+          <div class="note" id="wizNote"></div>
+          <div class="wiz-actions">
+            <div class="btn-row">
+              <button class="btn ghost" id="btnCancel">Cancel</button>
+              <button class="btn" id="btnBack">Back</button>
+            </div>
+            <button class="btn primary" id="btnOk" disabled>Confirm</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULT -->
+    <section id="view-result" hidden>
+      <div class="res-head">
+        <div>
+          <h1 style="font-size:clamp(24px,3.4vw,32px)">Actuals ready.</h1>
+          <p class="lead" style="margin:0" id="resSub"></p>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btnNew">New statement</button>
+          <button class="btn" id="btnFolder">Open folder</button>
+          <button class="btn primary" id="btnXlsx">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Download report (.xlsx)</button>
+        </div>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <div class="res-grid">
+        <div class="card"><div class="card-head"><h2>Net by category</h2></div><div class="bars" id="bars"></div></div>
+        <div class="card">
+          <div class="card-head"><h2>Transactions</h2></div>
+          <div class="filters">
+            <input type="search" id="fText" placeholder="Search description…">
+            <select id="fCategory" aria-label="Filter by category"></select>
+          </div>
+          <div class="tbl-wrap"><table>
+            <thead><tr><th>Date</th><th>Description</th><th>Type</th><th>Category</th><th class="r">Amount</th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table></div>
+          <div class="muted" id="tblNote"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>Everything runs on your computer, in your own Python code. No data is sent to the internet.</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* The UI only displays and collects input. All the logic (reading the
+   statement, matching the lookup, PIX rules, writing the report) is in Python. */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
+const money = new Intl.NumberFormat("en-US", {style:"currency", currency:"BRL"});
+const num = new Intl.NumberFormat("en-US", {minimumFractionDigits:2, maximumFractionDigits:2});
+
+const app = {cfg:null, token:null, bank:null, company:null, answers:[], question:null, sel:null, res:null, busy:false};
+
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove("show"), 2600); }
+function showError(msg){ const e = $("error"); e.textContent = msg || ""; e.classList.toggle("show", !!msg); if (msg) window.scrollTo({top:0, behavior:"smooth"}); }
+
+async function api(url, opts){
+  let r;
+  try { r = await fetch(url, opts); }
+  catch(e){ throw new Error("Could not reach the program. Is it still running?"); }
+  let j = null;
+  try { j = await r.json(); } catch(e){}
+  if (!j) throw new Error("Unexpected server response (status " + r.status + ").");
+  return j;
+}
+const post = (url, body) => api(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+
+const VIEWS = ["setup","classify","result"];
+function go(view){
+  VIEWS.forEach(v => $("view-"+v).hidden = v !== view);
+  const ix = VIEWS.indexOf(view);
+  document.querySelectorAll("#stepper li").forEach((li,i) => { li.classList.toggle("active", i === ix); li.classList.toggle("done", i < ix); });
+  window.scrollTo({top:0});
+}
+
+/* ---------- setup ---------- */
+function buildSetup(){
+  const c = app.cfg;
+  $("banks").innerHTML = c.banks.map(b =>
+    `<div class="bank"><input type="radio" name="bank" id="b-${esc(b)}" value="${esc(b)}"><label for="b-${esc(b)}"><span class="mono-badge">${esc(b[0])}</span>${esc(b)}</label></div>`).join("");
+  document.querySelectorAll('input[name="bank"]').forEach(r => r.addEventListener("change", () => { app.bank = r.value; validate(); }));
+  $("company").innerHTML = c.companies.map(e => `<option>${esc(e)}</option>`).join("");
+  app.company = c.companies[0];
+  updateLookup(c.lookup_count);
+  $("lookupPath").textContent = c.lookup_path;
+}
+function updateLookup(count){
+  $("lookupCount").textContent = count == null ? "–" : count.toLocaleString("en-US");
+  if (count == null) showError("Could not open the category lookup. Check LOOKUP_PATH in config.py.");
+}
+function validate(){
+  const ok = app.token && app.bank && app.company && !app.busy;
+  $("btnProcess").disabled = !ok;
+  $("ctaHint").textContent = !app.token ? "Select a statement to continue." : !app.bank ? "Choose the statement's bank." : "All set. Ready to process.";
+}
+async function pickStatement(file){
+  if (!file) return;
+  showError("");
+  const fd = new FormData(); fd.append("file", file);
+  try {
+    const j = await api("/api/statement", {method:"POST", body:fd});
+    if (j.status !== "ok") throw new Error(j.message || "Upload failed.");
+    app.token = j.token;
+    $("dropEmpty").hidden = true; $("dropOk").hidden = false;
+    $("fileName").textContent = file.name;
+    $("fileInfo").textContent = `${Math.max(1, Math.round(file.size/1024))} KB · click to replace`;
+  } catch(e){ app.token = null; showError(e.message); }
+  validate();
+}
+
+/* ---------- call Python ---------- */
+function setBusy(on){
+  app.busy = on; validate();
+  $("btnProcess").firstChild.textContent = on ? "Processing… " : "Process statement ";
+  $("btnOk").disabled = on || !app.sel;
+  $("btnBack").disabled = on || !app.answers.length;
+}
+async function run(){
+  setBusy(true);
+  try {
+    const j = await post("/api/process", {token:app.token, bank:app.bank, company:app.company, answers:app.answers});
+    if (j.status === "question"){ app.question = j.question; go("classify"); renderQuestion(); }
+    else if (j.status === "done"){ app.res = j; updateLookup(j.lookup_count); renderResult(); go("result"); }
+    else { throw new Error(j.message || "Unknown error."); }
+  } catch(e){
+    go("setup"); showError(e.message);
+  } finally { setBusy(false); }
+}
+function process(){ showError(""); app.answers = []; run(); }
+
+/* ---------- classify ---------- */
+function renderQuestion(){
+  const q = app.question, n = app.answers.length;
+  $("wizLeft").textContent = `${n} classified`;
+  $("wizRight").textContent = `Description #${n+1}`;
+  $("txDesc").textContent = q.description;
+  $("txAmount").textContent = money.format(q.amount);
+  $("txAmount").className = "val mono " + (q.amount > 0 ? "c" : "d");
+  $("txDate").textContent = q.date;
+  app.sel = null; $("search").value = "";
+  renderOptions(); updateNote(); setBusy(false);
+  $("search").focus({preventScroll:true});
+}
+function filtered(){ const q = norm($("search").value); return app.cfg.categories.filter(n => !q || norm(n).includes(q)); }
+function renderOptions(){
+  const list = filtered();
+  $("opts").innerHTML = list.length
+    ? list.map(n => `<button type="button" class="opt${n===app.sel?" sel":""}" data-n="${esc(n)}" role="option">${esc(n)}</button>`).join("")
+    : `<div class="empty">No matching category.</div>`;
+  $("btnOk").disabled = app.busy || !app.sel;
+}
+function updateNote(){
+  const note = $("wizNote"), generic = app.question.generic, oneOff = app.sel && app.cfg.one_off_categories.includes(app.sel);
+  if (generic){ note.className = "note warn"; note.textContent = "Generic description: this choice applies to this row only and is not saved to the lookup."; }
+  else if (oneOff){ note.className = "note warn"; note.textContent = "This category varies per person or payment: it applies to this row only and is not saved to the lookup."; }
+  else { note.className = "note"; note.textContent = "This description will be saved to the lookup and classified automatically next time."; }
+}
+function confirmChoice(){
+  if (!app.sel || app.busy) return;
+  app.answers.push(app.sel); run();
+}
+
+/* ---------- result ---------- */
+function renderResult(){
+  const r = app.res, net = r.inflows + r.outflows;
+  $("resSub").textContent = `${app.bank} · ${app.company} · saved to ${app.cfg.output_dir}`;
+  $("tiles").innerHTML = `
+    <div class="tile"><small>Transactions</small><b class="mono">${r.total.toLocaleString("en-US")}</b></div>
+    <div class="tile"><small>Inflows</small><b class="mono c">${money.format(r.inflows)}</b></div>
+    <div class="tile"><small>Outflows</small><b class="mono d">${money.format(r.outflows)}</b></div>
+    <div class="tile"><small>Net for period</small><b class="mono ${net>=0?"c":"d"}">${money.format(net)}</b></div>`;
+  const top = r.by_category.slice(0, 9), max = Math.max(...top.map(t => Math.abs(t.amount)), 1);
+  $("bars").innerHTML = top.map(t => `
+    <div class="bar"><div class="l"><span>${esc(t.category)}</span><span>${num.format(t.amount)}</span></div>
+    <div class="t"><i style="width:${Math.abs(t.amount)/max*100}%;background:var(--${t.amount>=0?"credit":"debit"})"></i></div></div>`).join("");
+  $("fCategory").innerHTML = `<option value="">All categories</option>` + r.by_category.map(t => t.category).sort().map(n => `<option>${esc(n)}</option>`).join("");
+  $("fText").value = ""; renderTable();
+}
+function renderTable(){
+  const q = norm($("fText").value), cat = $("fCategory").value, MAX = 400;
+  const f = app.res.rows.filter(l => (!cat || (l.category || "Uncategorized") === cat) && (!q || norm(l.description).includes(q)));
+  $("tbody").innerHTML = f.slice(0, MAX).map(l => `<tr>
+    <td class="mono">${esc(l.date)}</td><td class="desc">${esc(l.description)}</td>
+    <td><span class="pill ${l.amount>0?"c":"d"}">${esc(l.type)}</span></td><td>${esc(l.category)}</td>
+    <td class="r mono" style="color:var(--${l.amount>0?"credit":"debit"})">${num.format(l.amount)}</td></tr>`).join("")
+    || `<tr><td colspan="5" style="color:var(--ink-3);padding:20px">No transactions match this filter.</td></tr>`;
+  $("tblNote").textContent = f.length > MAX ? `Showing ${MAX} of ${f.length} transactions. The file contains all of them.` : `${f.length} transaction${f.length===1?"":"s"}.`;
+}
+
+/* ---------- events ---------- */
+async function init(){
+  try { app.cfg = await api("/api/config"); }
+  catch(e){ showError(e.message); return; }
+  buildSetup(); validate(); go("setup");
+  // tell the program the window is open; when it closes, the program exits
+  const ping = () => fetch("/api/ping").catch(()=>{});
+  ping(); setInterval(ping, 5000);
+  window.addEventListener("pagehide", () => navigator.sendBeacon("/api/exit"));
+
+  $("fileInput").addEventListener("change", e => pickStatement(e.target.files[0]));
+  const drop = $("drop");
+  ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => pickStatement(e.dataTransfer.files[0]));
+  $("company").addEventListener("change", e => { app.company = e.target.value; validate(); });
+  $("btnProcess").addEventListener("click", process);
+
+  $("search").addEventListener("input", renderOptions);
+  $("search").addEventListener("keydown", e => {
+    if (e.key !== "Enter") return; e.preventDefault();
+    const list = filtered();
+    if (!app.sel && list.length === 1){ app.sel = list[0]; renderOptions(); updateNote(); }
+    confirmChoice();
+  });
+  $("opts").addEventListener("click", e => { const b = e.target.closest(".opt"); if (!b) return; app.sel = b.dataset.n; renderOptions(); updateNote(); });
+  $("opts").addEventListener("dblclick", e => { if (e.target.closest(".opt")) confirmChoice(); });
+  $("btnOk").addEventListener("click", confirmChoice);
+  $("btnBack").addEventListener("click", () => { if (app.busy || !app.answers.length) return; app.answers.pop(); run(); });
+  $("btnCancel").addEventListener("click", () => { app.answers = []; go("setup"); toast("Cancelled. Nothing was saved."); });
+
+  $("btnXlsx").addEventListener("click", () => { location.href = "/api/download/" + encodeURIComponent(app.res.file); });
+  $("btnFolder").addEventListener("click", async () => {
+    try { const j = await api("/api/open-folder", {method:"POST"}); if (j.status !== "ok") throw new Error(j.message); }
+    catch(e){ toast("Could not open the folder: " + e.message); }
+  });
+  $("btnNew").addEventListener("click", () => {
+    app.token = null; app.res = null; app.answers = []; $("fileInput").value = "";
+    $("dropEmpty").hidden = false; $("dropOk").hidden = true; validate(); go("setup");
+  });
+  $("fText").addEventListener("input", renderTable); $("fCategory").addEventListener("change", renderTable);
+}
+init();
+</script>
+</body>
+</html>
